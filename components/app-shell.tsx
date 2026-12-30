@@ -1,6 +1,8 @@
 "use client";
 
 import React, { useEffect, useRef, useState } from "react";
+import { customModelsSchema, customTextModel, customImageModel, modelRouteKey, type CustomModels } from "@/lib/ai-custom-models";
+import { upstreamImageModel, SELECTABLE_IMAGE_MODELS, imageGatewaysForModel, isImageSelectionSupported, isTextSelectionSupported } from "@/lib/ai-gateway";
 import Link from "next/link";
 import { usePathname, useRouter } from "next/navigation";
 import { BookOpen, ChevronDown, FileText, ImageIcon, ListChecks, LoaderCircle, LogOut, Menu, Settings2, Sparkles, Tags, UsersRound, X } from "lucide-react";
@@ -8,7 +10,7 @@ import { BookOpen, ChevronDown, FileText, ImageIcon, ListChecks, LoaderCircle, L
 import { PersonAvatar } from "@/components/person-avatar";
 import { Button } from "@/components/ui/button";
 import { Dialog } from "@/components/ui/dialog";
-import { IMAGE_GENERATION_MODELS, IMAGE_QUALITIES, IMAGE_TIMEOUT_DEFAULT_SECONDS, IMAGE_TIMEOUT_LIMITS, TEXT_GENERATION_MODELS, TEXT_TIMEOUT_DEFAULTS, billingModesForImageSelection, imageBillingModeLabels, imageModelLabels, imageQualityForSelection, imageQualityLabels, isImageTimeoutValid, isTextTimeoutSettingsValid, reasoningEffortsForModel, textModelLabels, textReasoningEffortLabels, type AccountAiSettings, type AiGateway, type ImageBillingMode, type ImageGenerationModel, type ImageQuality, type QuickRouterEndpoint, type TextGenerationModel, type TextReasoningEffort } from "@/lib/ai-gateway";
+import { IMAGE_QUALITIES, IMAGE_TIMEOUT_DEFAULT_SECONDS, IMAGE_TIMEOUT_LIMITS, TEXT_GENERATION_MODELS, TEXT_TIMEOUT_DEFAULTS, billingModesForImageSelection, imageBillingModeLabels, imageModelLabels, imageQualityForSelection, imageQualityLabels, isImageTimeoutValid, isTextTimeoutSettingsValid, reasoningEffortsForModel, textModelLabels, textReasoningEffortLabels, type AccountAiSettings, type AiGateway, type ImageBillingMode, type ImageGenerationModel, type ImageQuality, type QuickRouterEndpoint, type TextGenerationModel, type TextReasoningEffort } from "@/lib/ai-gateway";
 import { authenticatedFetch, type AuthSession } from "@/lib/auth-client";
 import { cn } from "@/lib/utils";
 
@@ -121,11 +123,13 @@ export function AppShell({ children, session }: { children: React.ReactNode; ses
   const [isMenuOpen, setIsMenuOpen] = useState(false);
   const [isMobileNavOpen, setIsMobileNavOpen] = useState(false);
   const [isAdvancedOpen, setIsAdvancedOpen] = useState(false);
-  const [writingProvider, setWritingProvider] = useState<TextGenerationModel>("gpt-5.6-sol");
-  const [aiGateway, setAiGateway] = useState<AiGateway>("quickrouter");
+  const [customModels, setCustomModels] = useState<CustomModels>({});
+  const [isCustomModelsOpen, setIsCustomModelsOpen] = useState(false);
+  const [writingProvider, setWritingProvider] = useState<TextGenerationModel>("gpt-6-sol");
+  const [aiGateway, setAiGateway] = useState<AiGateway>("easy88ai");
   const [quickRouterEndpoint, setQuickRouterEndpoint] = useState<QuickRouterEndpoint>("main");
-  const [imageModel, setImageModel] = useState<ImageGenerationModel>("gpt-image-2");
-  const [imageGateway, setImageGateway] = useState<AiGateway>("quickrouter");
+  const [imageModel, setImageModel] = useState<ImageGenerationModel>("gpt-image-2.5");
+  const [imageGateway, setImageGateway] = useState<AiGateway>("easy88ai");
   const [imageQuickRouterEndpoint, setImageQuickRouterEndpoint] = useState<QuickRouterEndpoint>("main");
   const [imageBillingMode, setImageBillingMode] = useState<ImageBillingMode>("per_image");
   const [textReasoningEffort, setTextReasoningEffort] = useState<TextReasoningEffort>("medium");
@@ -146,9 +150,17 @@ export function AppShell({ children, session }: { children: React.ReactNode; ses
   const isCourseCreateRoute = pathname === "/courses/new" || (pathname.includes("/create/") && pathname.startsWith("/courses/"));
   const isFixedCourseWorkspaceRoute = /^\/courses\/[^/]+\/create\/(story-outline|teaching-plan|content)$/u.test(pathname);
   const displayName = session?.user.displayName ?? "教师账号";
-  const availableImageBillingModes = billingModesForImageSelection(imageModel, imageGateway);
-  const effectiveImageQuality = imageQualityForSelection(imageModel, imageGateway, imageBillingMode, imageQuality);
-  const isImageQualityFixed = imageModel === "gpt-image-2" && imageGateway === "quickrouter" && imageBillingMode === "per_image";
+  const textRoute = writingProvider === "deepseek-v4-pro" ? "deepseek" : modelRouteKey(aiGateway, quickRouterEndpoint);
+  const imageRoute = modelRouteKey(imageGateway, imageQuickRouterEndpoint);
+  const textOverride = customTextModel({ customModels, writingProvider, aiGateway, quickRouterEndpoint });
+  const imageOverride = customImageModel({ customModels, imageGateway, imageQuickRouterEndpoint });
+  const availableImageBillingModes = imageOverride ? [imageBillingMode] : billingModesForImageSelection(imageModel, imageGateway);
+  const validImageSelection = Boolean(imageOverride) || isImageSelectionSupported(imageModel, imageGateway, imageBillingMode);
+  const validTextSelection = Boolean(textOverride) || isTextSelectionSupported(writingProvider, aiGateway);
+  const availableImageProviders = presetProviderOptions.filter((provider) => provider.gateway !== "deepseek" && (isCustomModelsOpen || customModels[modelRouteKey(provider.gateway, provider.endpoint ?? "main")]?.image?.trim() || imageGatewaysForModel(imageModel).includes(provider.gateway)));
+  const availableTextProviders = presetProviderOptions.filter((provider) => provider.gateway !== "deepseek" && (isCustomModelsOpen || customModels[modelRouteKey(provider.gateway, provider.endpoint ?? "main")]?.text?.trim() || isTextSelectionSupported(writingProvider, provider.gateway)));
+  const effectiveImageQuality = validImageSelection ? imageQualityForSelection(imageModel, imageGateway, imageBillingMode, imageQuality, imageOverride) : imageQuality;
+  const isImageQualityFixed = imageOverride ? imageOverride.toLowerCase().split("/").at(-1) === "gpt-image-2-c" : imageModel === "gpt-image-2" && imageGateway === "quickrouter" && imageBillingMode === "per_image";
 
   useEffect(() => {
     if (!isMenuOpen) return;
@@ -206,6 +218,8 @@ export function AppShell({ children, session }: { children: React.ReactNode; ses
         throw new Error(result.message || "高级设置加载失败");
       }
       setWritingProvider(result.writingProvider);
+      setCustomModels(result.customModels ?? {});
+      setIsCustomModelsOpen(false);
       setAiGateway(result.aiGateway);
       setQuickRouterEndpoint(result.quickRouterEndpoint);
       setImageModel(result.imageModel);
@@ -218,7 +232,9 @@ export function AppShell({ children, session }: { children: React.ReactNode; ses
       setTextStreamIdleTimeoutSeconds(result.textStreamIdleTimeoutSeconds ?? TEXT_TIMEOUT_DEFAULTS.streamIdleSeconds);
       setTextStreamMaxDurationSeconds(result.textStreamMaxDurationSeconds ?? TEXT_TIMEOUT_DEFAULTS.streamMaxDurationSeconds);
       setTextNonStreamTimeoutSeconds(result.textNonStreamTimeoutSeconds ?? TEXT_TIMEOUT_DEFAULTS.nonStreamSeconds);
-      setImageQuality(imageQualityForSelection(result.imageModel, result.imageGateway, result.imageBillingMode, result.imageQuality ?? "medium"));
+      setImageQuality((customImageModel(result as AccountAiSettings) || isImageSelectionSupported(result.imageModel, result.imageGateway, result.imageBillingMode))
+        ? imageQualityForSelection(result.imageModel, result.imageGateway, result.imageBillingMode, result.imageQuality ?? "medium", customImageModel(result as AccountAiSettings))
+        : result.imageQuality ?? "medium");
       setImageGenerationTimeoutSeconds(result.imageGenerationTimeoutSeconds ?? IMAGE_TIMEOUT_DEFAULT_SECONDS);
       setHasLoadedGateway(true);
     } catch (error) {
@@ -230,6 +246,15 @@ export function AppShell({ children, session }: { children: React.ReactNode; ses
 
   async function saveAiGateway() {
     setGatewayError("");
+    const parsedCustomModels = customModelsSchema.safeParse(customModels);
+    if (!parsedCustomModels.success) {
+      setGatewayError("API 模型名最多 200 个字符，只能包含字母、数字和 . _ : / -，留空恢复预置。");
+      return;
+    }
+    if (!validTextSelection || !validImageSelection) {
+      setGatewayError("请先重新选择兼容的模型、提供方和计费方式。");
+      return;
+    }
     const timeoutSettings = { textStreamFirstEventTimeoutSeconds, textStreamIdleTimeoutSeconds, textStreamMaxDurationSeconds, textNonStreamTimeoutSeconds };
     if (!isTextTimeoutSettingsValid(timeoutSettings)) {
       setGatewayError("请检查文本超时设置：最长运行时间必须大于首个上游响应和上游活动空闲时间，且所有数值需在提示范围内。");
@@ -245,6 +270,7 @@ export function AppShell({ children, session }: { children: React.ReactNode; ses
         method: "PATCH",
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({
+          customModels: parsedCustomModels.data,
           writingProvider,
           aiGateway,
           quickRouterEndpoint,
@@ -264,6 +290,7 @@ export function AppShell({ children, session }: { children: React.ReactNode; ses
       };
       if (!response.ok || !result.aiGateway) throw new Error(result.message || "高级设置保存失败");
       setWritingProvider(result.writingProvider ?? writingProvider);
+      setCustomModels(result.customModels ?? parsedCustomModels.data);
       setAiGateway(result.aiGateway);
       setQuickRouterEndpoint(result.quickRouterEndpoint ?? quickRouterEndpoint);
       setImageModel(result.imageModel ?? imageModel);
@@ -457,7 +484,8 @@ export function AppShell({ children, session }: { children: React.ReactNode; ses
                           setAiGateway(provider.gateway);
                           if (provider.endpoint) setQuickRouterEndpoint(provider.endpoint);
                         }} value={writingProvider === "deepseek-v4-pro" ? "deepseek" : selectedProviderId(aiGateway, quickRouterEndpoint)}>
-                          {(writingProvider === "deepseek-v4-pro" ? [deepSeekProviderOption] : presetProviderOptions).map((provider) => <option key={provider.id} value={provider.id}>{provider.label}</option>)}
+                          {!availableTextProviders.some((provider) => provider.id === selectedProviderId(aiGateway, quickRouterEndpoint)) && writingProvider !== "deepseek-v4-pro" && <option disabled value={selectedProviderId(aiGateway, quickRouterEndpoint)}>当前提供方不支持，请重新选择</option>}
+                          {(writingProvider === "deepseek-v4-pro" ? [deepSeekProviderOption] : availableTextProviders).map((provider) => <option key={provider.id} value={provider.id}>{provider.label}</option>)}
                         </select>
                       </label>
                         </div>
@@ -551,16 +579,17 @@ export function AppShell({ children, session }: { children: React.ReactNode; ses
                         图片模型
                         <select className="mt-2 h-11 w-full rounded-lg border border-input bg-background px-3 text-sm text-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring" disabled={isSavingGateway} id="image-model" onChange={(event) => {
                           const model = event.target.value as ImageGenerationModel;
-                          const nextBillingMode = billingModesForImageSelection(model, imageGateway).includes(imageBillingMode)
+                          const nextBillingMode = imageOverride || billingModesForImageSelection(model, imageGateway).includes(imageBillingMode)
                             ? imageBillingMode
                             : billingModesForImageSelection(model, imageGateway)[0];
                           setImageModel(model);
                           if (nextBillingMode) {
                             setImageBillingMode(nextBillingMode);
-                            setImageQuality(imageQualityForSelection(model, imageGateway, nextBillingMode, imageQuality));
+                            setImageQuality(imageQualityForSelection(model, imageGateway, nextBillingMode, imageQuality, imageOverride));
                           }
                         }} value={imageModel}>
-                          {IMAGE_GENERATION_MODELS.map((model) => <option key={model} value={model}>{imageModelLabels[model]}</option>)}
+                          {!SELECTABLE_IMAGE_MODELS.some((model) => model === imageModel) && <option value={imageModel}>{imageModelLabels[imageModel] ?? imageModel}（旧配置）</option>}
+                          {SELECTABLE_IMAGE_MODELS.map((model) => <option key={model} value={model}>{imageModelLabels[model]}</option>)}
                         </select>
                       </label>
                       <label className="block text-[13px] font-medium text-foreground" htmlFor="image-provider">
@@ -568,17 +597,19 @@ export function AppShell({ children, session }: { children: React.ReactNode; ses
                         <select className="mt-2 h-11 w-full rounded-lg border border-input bg-background px-3 text-sm text-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring" disabled={isSavingGateway} id="image-provider" onChange={(event) => {
                           const provider = presetProviderOptions.find((item) => item.id === event.target.value);
                           if (!provider || provider.gateway === "deepseek") return;
-                           const nextBillingMode = billingModesForImageSelection(imageModel, provider.gateway).includes(imageBillingMode)
+                           const nextOverride = customImageModel({ customModels, imageGateway: provider.gateway, imageQuickRouterEndpoint: provider.endpoint ?? "main" });
+                           const nextBillingMode = nextOverride || billingModesForImageSelection(imageModel, provider.gateway).includes(imageBillingMode)
                              ? imageBillingMode
                              : billingModesForImageSelection(imageModel, provider.gateway)[0];
                            setImageGateway(provider.gateway);
                            if (provider.endpoint) setImageQuickRouterEndpoint(provider.endpoint);
                            if (nextBillingMode) {
                              setImageBillingMode(nextBillingMode);
-                             setImageQuality(imageQualityForSelection(imageModel, provider.gateway, nextBillingMode, imageQuality));
+                             setImageQuality(imageQualityForSelection(imageModel, provider.gateway, nextBillingMode, imageQuality, nextOverride));
                            }
                          }} value={selectedProviderId(imageGateway, imageQuickRouterEndpoint)}>
-                          {presetProviderOptions.map((provider) => <option key={provider.id} value={provider.id}>{provider.label}</option>)}
+                          {!availableImageProviders.some((provider) => provider.id === selectedProviderId(imageGateway, imageQuickRouterEndpoint)) && <option disabled value={selectedProviderId(imageGateway, imageQuickRouterEndpoint)}>当前提供方不支持，请重新选择</option>}
+                          {availableImageProviders.map((provider) => <option key={provider.id} value={provider.id}>{provider.label}</option>)}
                         </select>
                       </label>
                       <label className="block text-[13px] font-medium text-foreground" htmlFor="image-billing-mode">
@@ -586,8 +617,9 @@ export function AppShell({ children, session }: { children: React.ReactNode; ses
                         <select aria-label="计费方式" className="mt-2 h-11 w-full rounded-lg border border-input bg-background px-3 text-sm text-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring" disabled={isSavingGateway || availableImageBillingModes.length === 1} id="image-billing-mode" onChange={(event) => {
                           const mode = event.target.value as ImageBillingMode;
                           setImageBillingMode(mode);
-                          setImageQuality(imageQualityForSelection(imageModel, imageGateway, mode, imageQuality));
+                          setImageQuality(imageQualityForSelection(imageModel, imageGateway, mode, imageQuality, imageOverride));
                         }} value={imageBillingMode}>
+                          {!availableImageBillingModes.includes(imageBillingMode) && <option disabled value={imageBillingMode}>请先选择兼容的提供方</option>}
                           {availableImageBillingModes.map((mode) => <option key={mode} value={mode}>{imageBillingModeLabels[mode]}</option>)}
                         </select>
                         <span className="mt-2 block text-xs leading-5 text-muted-foreground">选项由当前模型和提供方决定，服务端会映射到对应计费线路。</span>
@@ -625,6 +657,26 @@ export function AppShell({ children, session }: { children: React.ReactNode; ses
                   </section>
                 )}
               </div>
+              <details className="mt-5 rounded-lg border border-border p-3" open={isCustomModelsOpen} onToggle={(event) => setIsCustomModelsOpen(event.currentTarget.open)}>
+                <summary className="cursor-pointer text-sm font-medium"><span>自定义模型配置</span>{(advancedSection === "text" ? textOverride : imageOverride) && <span className="ml-2 break-all text-xs text-primary">当前使用：{advancedSection === "text" ? textOverride : imageOverride}</span>}</summary>
+                <div className="mt-3 space-y-2">
+                  <p className="text-xs text-muted-foreground">按当前提供方分别保存。留空使用预置模型；更换提供方可编辑另一渠道。</p>
+                  {advancedSection === "text" ? <label className="block text-sm" htmlFor="custom-text-model">文本 API 模型名
+                    <input autoComplete="off" spellCheck={false} className="mt-2 h-11 w-full rounded-lg border border-input bg-background px-3 text-sm" disabled={isSavingGateway} id="custom-text-model" maxLength={200} placeholder={writingProvider} value={customModels[textRoute]?.text ?? ""} onChange={(event) => {
+                      const text = event.target.value;
+                      setCustomModels((current) => ({ ...current, [textRoute]: { ...current[textRoute], text } }));
+                    }} />
+                  </label> : <label className="block text-sm" htmlFor="custom-image-model">图片 API 模型名
+                    <input autoComplete="off" spellCheck={false} className="mt-2 h-11 w-full rounded-lg border border-input bg-background px-3 text-sm" disabled={isSavingGateway} id="custom-image-model" maxLength={200} placeholder={isImageSelectionSupported(imageModel, imageGateway, imageBillingMode) ? upstreamImageModel(imageModel, imageGateway, imageBillingMode) : imageModel} value={customModels[imageRoute]?.image ?? ""} onChange={(event) => {
+                      const image = event.target.value;
+                      setCustomModels((current) => ({ ...current, [imageRoute]: { ...current[imageRoute], image } }));
+                    }} />
+                  </label>}
+                  <p className="text-xs text-muted-foreground">填写提供方要求的完整模型 ID。自定义值优先于上方预置模型，不自动添加计费后缀；接口不兼容时会报错。</p>
+                </div>
+              </details>
+              {!validTextSelection && <p role="alert" className="mt-4 text-sm text-destructive">文本模型与提供方不兼容，请在文本生成中重新选择。</p>}
+              {!validImageSelection && <p role="alert" className="mt-4 text-sm text-destructive">图片模型与提供方或计费方式不兼容，请在图片生成中重新选择。</p>}
               {gatewayError ? (
                 <p className="mt-5 text-sm text-destructive" role="alert">
                   {gatewayError}

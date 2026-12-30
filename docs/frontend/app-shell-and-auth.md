@@ -281,11 +281,46 @@ There is no second account area in the sidebar.
 
 ## 账户高级设置
 
+### 自定义 API 模型名（2026-12-30，已实现，待用户验收）
+
+- 当前高级设置增加折叠项“自定义模型配置”，在文本、图片分类分别提供 API 模型名输入框，复用“保存设置”。空值使用系统预置，输入框占位文字展示预置上游模型名；非空值作为准确上游 ID 原样使用，不自动拼接计费后缀。
+- 账号增加 `customModels` JSON，默认 `{}`。按 `quickrouter-main`、`quickrouter-direct`、`crazyrouter`、`easy88ai`、`deepseek` 分别保存 `{text?: string, image?: string}`；DeepSeek 只允许文本。两条 QuickRouter 线路分别保存，避免切换后误用模型名。
+- `GET/PATCH /api/account/ai-gateway` 增加 `customModels`。PATCH 显式提交时替换整份当前账号配置，省略时保留；模型名 trim 后最长 200 字符，仅允许字母、数字、点、下划线、冒号、斜杠和连字符，空白视为清除。拒绝未知渠道、字段和非字符串；验证失败返回 400，原配置不变。
+- 有自定义值时绕过对应预置模型与渠道兼容表，固定地址、密钥、接口协议、超时和思考强度不变；图片保持所选计费方式和质量。自定义 ID 已含实际计费线路语义，计费选择不会为其添加后缀；已知固定画质模型仍遵守现有画质约束。
+- 展开自定义配置后可以选择其他固定渠道并填写该渠道的模型名；切换渠道显示独立值。关闭折叠项不清除配置。留空恢复预置兼容检查，组合不兼容时要求重新选择，不能静默换渠道。
+- 新请求使用保存后的账号配置快照；文本写作与联网研究、课程图片生成与编辑、人物图片生成与编辑统一解析。已有成果与运行中任务保持原样，配置错误沿用现有失败与重试机制，不自动切回预置模型。
+- 本轮不增加管理页、权限系统、模型列表同步、付费连通测试或批量迁移。历史业务字段仍保存预置模型类型，实际请求与开发日志使用自定义 ID；不把预置类型当成实际计费模型。
+- 验收覆盖按渠道隔离、清除与省略字段、服务端校验、所有生成入口的真实模型名及现有失败恢复逻辑。生产字段变更通过 Prisma migration。
+- 实施状态：已实现。`pnpm test` 通过 101 个文件 / 894 项测试；`pnpm lint`、`pnpm exec tsc --noEmit`、`pnpm prisma:generate`、`pnpm exec prisma validate`、`pnpm build`、UTF-8 乱码扫描及 `git diff --check` 通过。新增 JSONB migration 在独立临时 PostgreSQL 中验证通过，已有与新账号均默认空配置，配置可往返保存且账号隔离。临时数据库停止后的目录清理遇到 Windows EBUSY，后续清理命令被自动审批以“blocked by policy”拒绝，临时目录保留。本地业务数据库与生产未迁移，未调用付费 AI，未进行浏览器人工验收。提交号：未提交，待用户验收。
+
+### Easy88AI 文本模型迁移（2026-12-30，已实现，待用户验收）
+
+- 需求：Easy88AI 下线 `gpt-5.6-sol` 后，恢复已有账号的文本生成与联网研究能力。
+- 核验：使用本地文本密钥请求 `GET https://api.easy88ai.com/v1/models`，返回 HTTP 200；列表不含 `gpt-5.6-sol`，包含 `gpt-6-sol`。仅核对模型目录，尚未验证 Responses、联网搜索与推理参数兼容性；未调用付费生成。
+- 建议：新增明确的 `gpt-6-sol` 模型选项，显示为 GPT-6 Sol，仅开放已核实的 Easy88AI 线路；Easy88AI 不再允许新选择 `gpt-5.6-sol`。其他提供方原有模型选择保持不变，不通过别名将 GPT-5.6 静默伪装为 GPT-6。
+- 数据：通过 Prisma migration 将当前选择 `easy88ai + gpt-5.6-sol` 的账号迁移为 `easy88ai + gpt-6-sol`；新账号默认配置同步调整。历史课程成果、生成记录中的实际模型和运行中任务快照保持原样，不触发重新生成。
+- API 与联调：`GET/PATCH /api/account/ai-gateway` 的请求、响应模型枚举新增 `gpt-6-sol`，服务端校验模型与提供方组合，不兼容时返回 HTTP 400 与中文 message；所有新文本操作和联网研究读取账号配置，实际请求使用 `gpt-6-sol`。
+- 失败恢复：保留现有任务失败、重试和成果保留机制；不自动切换其他模型或提供方。生产迁移前备份数据库和图片，服务器仅执行 `pnpm prisma:deploy`。
+- 验收：先补模型兼容矩阵、账户配置迁移及 Provider 请求体回归测试，再实现；验证旧账号迁移、新账号默认值、其他线路不受影响及历史成果保留。付费调用不作为本轮自动验证步骤。
+- 实现状态：已实现；仅迁移账号当前设置，不改写历史生成记录。新联网资料记录实际使用的文本模型，避免 GPT-6 成果仍被标记为 GPT-5.6。验证与提交状态见本节末尾。
+
+### 图片模型与渠道兼容（2026-12-30，已实现，待用户验收）
+
+- 用户确认：新账号默认 GPT Image 2.5，保留 GPT Image 2.6 可选；只展示模型支持的渠道和计费方式，失效旧配置提示重新选择，失败不自动换模型。
+- 免费目录核验：Easy88AI 图片密钥与文本密钥均返回 `gpt-image-2`、`gpt-image-2.5`、`gpt-image-2.6`，不含 `gpt-image-2.5-sunburst`。QuickRouter 主站与直连返回 401；本地未配置 Crazyrouter 图片密钥，无法据此确认这两个渠道的新模型支持情况。
+- 新选项使用确切 ID `gpt-image-2.5` 和 `gpt-image-2.6`，目前仅开放 Easy88AI，沿用其按次计费配置。新账号默认组合为 `gpt-image-2.5 + easy88ai + per_image`；其他渠道待核实后扩展兼容表，不猜测后缀映射。
+- 旧配置保留读取与展示能力；历史 `gpt-image-2` 和其他渠道的 Sunburst 配置不自动升级、不重写历史图片。Easy88AI 的失效 Sunburst 组合必须提示重新选择；高级设置必须能打开并修复，不能在渲染质量字段时抛错。
+- 前端按模型过滤渠道，再按模型与渠道过滤计费方式。模型切换导致原渠道不兼容时保留无效选择并明确提示，用户手动选新渠道后才能保存；不能在后台静默换供应商。
+- `PATCH /api/account/ai-gateway` 和生成前配置读取共用兼容规则；不兼容保存返回 HTTP 400 与 message，生成前拦截无效组合。人物图片、课程插图和编辑均复用真实上游映射。
+- 本轮不自动重生成已有图片，不进行付费模型探测；目录存在不等于生成与编辑端到端已验证。验证覆盖兼容矩阵、旧配置修复、请求模型名、账号默认值与无效组合拒绝。
+
+实施验证：`pnpm test` 通过 100 个文件 / 879 项测试；`pnpm lint`、`pnpm exec tsc --noEmit`、`pnpm exec prisma validate`、`pnpm build`、UTF-8 乱码扫描与 `git diff --check` 通过。迁移 SQL 已在独立临时 PostgreSQL 的回滚事务中执行验证：仅迁移 Easy88AI GPT-5.6 账号、其他选择与旧图片配置保持不变、新账号默认值正确、重复执行安全。本地业务数据库未启动，因此未对其执行迁移；未发布生产、未进行付费生成或浏览器人工验收。提交号：未提交，待用户验收。
+
 账户菜单提供“高级设置”，统一管理当前账号的 AI 模型、预置提供方和运行偏好，不允许老师输入任意 Base URL 或 API Key。弹窗使用“分类导航 + 单列详情”：桌面与 iPad 显示左侧分类导航，窄屏显示顶部分类选择；当前分类为“文本生成”和“图片生成”。新增分类只增加导航项，分类内新增设置沿纵向增加配置行，不再使用固定两列承载全部设置。
 
-文本模型预置为 `gpt-5.5`、`gpt-5.6-sol` 和 `deepseek-v4-pro`。用户先选模型，再从该模型兼容的提供方中选择：GPT 模型可选择 QuickRouter 主站、QuickRouter 直连、Crazyrouter 或 Easy88AI；DeepSeek V4 Pro 只显示 DeepSeek。DeepSeek 使用 `https://api.deepseek.com`，原生兼容 OpenAI Responses API 并支持服务端执行 `web_search`，因此与 GPT 共用 `/responses` 请求和响应处理，只保留地址、密钥和上游模型名的预置差异，不再保留单独的 Chat Completions Adapter。
+文本模型预置为 `gpt-5.5`、`gpt-5.6-sol`、`gpt-6-sol` 和 `deepseek-v4-pro`。用户先选模型，再从该模型兼容的提供方中选择：GPT-6 Sol 目前仅开放 Easy88AI，GPT-5.6 Sol 不再支持 Easy88AI；其余 GPT 原有线路不变。DeepSeek V4 Pro 只显示 DeepSeek。DeepSeek 使用 `https://api.deepseek.com`，原生兼容 OpenAI Responses API 并支持服务端执行 `web_search`，因此与 GPT 共用 `/responses` 请求和响应处理，只保留地址、密钥和上游模型名的预置差异，不再保留单独的 Chat Completions Adapter。
 
-图片模型只展示 OpenAI 标准产品名 `gpt-image-2` 与 `gpt-image-2.5-sunburst`，不把中转站的 `-c`、`-t` 计费线路别名展示成独立模型。图片配置顺序为“图片模型 → 图片提供方 → 计费方式 → 图片质量”；模型或提供方变化后，计费方式只显示该组合真实支持的选项。2026-09-10 使用无效图片、无生成费用的请求验证 Easy88AI `POST /v1/images/edits`：单图 `image`、多图 `image[]`、项目现有的 portrait/landscape 尺寸与 low/medium 质量参数均被端点接收并进入上游图片校验，因此开放 Easy88AI 图片生成与编辑。
+图片新选项为 `gpt-image-2.5` 与 `gpt-image-2.6`，当前账号选用旧模型时保留带“旧配置”标签的选项，不把中转站的 `-c`、`-t` 计费线路别名展示成独立模型。图片配置顺序为“图片模型 → 图片提供方 → 计费方式 → 图片质量”；模型或提供方变化后，只列出兼容渠道与计费方式。2026-09-10 使用无效图片、无生成费用的请求验证 Easy88AI `POST /v1/images/edits`：单图 `image`、多图 `image[]`、项目现有的 portrait/landscape 尺寸与 low/medium 质量参数均被端点接收并进入上游图片校验；该历史核验不代表新图片模型已完成真实生成验收。
 
 计费能力与上游模型映射由服务端白名单确定，前端不得拼接模型后缀：
 
@@ -299,7 +334,8 @@ There is no second account area in the sidebar.
 | `gpt-image-2` | Crazyrouter | 按次计费 | `gpt-image-2` |
 | `gpt-image-2.5-sunburst` | Crazyrouter | 按次计费 | `gpt-image-2.5-sunburst` |
 | `gpt-image-2` | Easy88AI | 按次计费 | `gpt-image-2` |
-| `gpt-image-2.5-sunburst` | Easy88AI | 按次计费 | `gpt-image-2.5-sunburst` |
+| `gpt-image-2.5` | Easy88AI | 按次计费 | `gpt-image-2.5` |
+| `gpt-image-2.6` | Easy88AI | 按次计费 | `gpt-image-2.6` |
 
 账户新增 `imageBillingMode = "metered" | "per_image"`，`imageModel` 只保存标准模型名。旧 `gpt-image-2-c` 迁移为标准 `gpt-image-2 + per_image`；旧标准 `gpt-image-2` 在 QuickRouter 保持按量，在 Crazyrouter 和 Easy88AI 保持各自原有按次行为。图片请求按服务端映射提交真实上游 model；现有图片版本继续记录提供方与实际质量。
 

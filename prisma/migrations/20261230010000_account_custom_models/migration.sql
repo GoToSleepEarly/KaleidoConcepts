@@ -1,0 +1,1 @@
+ALTER TABLE "User" ADD COLUMN "customModels" JSONB NOT NULL DEFAULT '{}';

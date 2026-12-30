@@ -97,7 +97,7 @@ function normalizedTextSettings(input: SelectedTextSettings) {
   const defaults = defaultTextTimeoutSettings();
   if (typeof input === "object" && "writingProvider" in input) return textProviderSettings(input);
   if (typeof input === "object" && "textStreamingEnabled" in input) return { ...defaults, ...input };
-  return { ...defaults, ...normalizeAiProviderSettings(input), textReasoningEffort: undefined, textStreamingEnabled: false };
+  return { ...defaults, ...normalizeAiProviderSettings(input), customModel: undefined as string | undefined, textReasoningEffort: undefined, textStreamingEnabled: false };
 }
 
 function configFromEnvironment(input: SelectedTextSettings): ProviderConfig & { gateway: AiGateway } {
@@ -336,7 +336,10 @@ function isAmbiguousTimeout(error: unknown) {
 export function createStoryOutlineProvider(config?: ProviderConfig, selectedSettings: SelectedTextSettings = "quickrouter") {
   const textSettings = normalizedTextSettings(selectedSettings);
   function resolvedConfig(model?: TextGenerationModel) {
-    if (model === "deepseek-v4-pro") return deepSeekConfigFromEnvironment(textSettings);
+    if (model === "deepseek-v4-pro") {
+      const activeConfig = deepSeekConfigFromEnvironment(textSettings);
+      return textSettings.customModel ? { ...activeConfig, gptModel: textSettings.customModel, researchModel: textSettings.customModel } : activeConfig;
+    }
     if (config)
       return {
         baseUrl: "https://api.quickrouter.ai",
@@ -345,7 +348,7 @@ export function createStoryOutlineProvider(config?: ProviderConfig, selectedSett
       };
     const activeConfig = configFromEnvironment(selectedSettings);
     if (!model) return activeConfig;
-    const selectedModel = upstreamTextModel(model, activeConfig.gateway ?? "quickrouter");
+    const selectedModel = textSettings.customModel || upstreamTextModel(model, activeConfig.gateway ?? "quickrouter");
     return {
       ...activeConfig,
       gptModel: selectedModel,

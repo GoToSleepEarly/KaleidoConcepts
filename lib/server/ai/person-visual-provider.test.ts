@@ -10,6 +10,16 @@ afterEach(() => {
 });
 
 describe("person visual provider", () => {
+  test("uses the custom image ID for generation and edits", async () => {
+    process.env.EASY88AI_IMAGE_API_KEY = "image-key";
+    const request = vi.fn(async () => Response.json({ data: [{ url: "https://example.com/person.webp" }] }));
+    vi.stubGlobal("fetch", request);
+    const provider = createPersonVisualProvider(undefined, { aiGateway: "easy88ai", quickRouterEndpoint: "main", imageModel: "gpt-image-2.5-sunburst", imageBillingMode: "per_image", imageQuality: "medium", customModel: "image-next" });
+    await provider.generate({ prompt: "person" });
+    await provider.edit({ prompt: "edit", imageDataUrl: "data:image/png;base64,aGVsbG8=" });
+    expect(JSON.parse(String(((request.mock.calls[0] as unknown[])[1] as RequestInit).body)).model).toBe("image-next");
+    expect((((request.mock.calls[1] as unknown[])[1] as RequestInit).body as FormData).get("model")).toBe("image-next");
+  });
   test("uses the dedicated image token", async () => {
     process.env.QUICKROUTER_IMAGE_API_KEY = "image-key";
     const request = vi.fn(async (...args: Parameters<typeof fetch>) => {

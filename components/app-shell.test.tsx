@@ -25,6 +25,46 @@ vi.mock("next/navigation", () => ({
 }));
 
 describe("AppShell account menu", () => {
+  test("saves channel-specific model overrides and clears one without changing the other", async () => {
+    const saved = { writingProvider: "gpt-6-sol", aiGateway: "easy88ai", quickRouterEndpoint: "main", imageModel: "gpt-image-2.5", imageGateway: "easy88ai", imageQuickRouterEndpoint: "main", imageBillingMode: "per_image", customModels: { easy88ai: { text: "easy-next" }, "quickrouter-direct": { text: "direct-next" } } };
+    const request = vi.fn(async (_url: unknown, init?: RequestInit) => Response.json(init?.method === "PATCH" ? { ...saved, ...JSON.parse(String(init.body)) } : saved));
+    vi.stubGlobal("fetch", request);
+    render(<AppShell><div>课程内容</div></AppShell>);
+    fireEvent.click(screen.getByRole("button", { name: "用户菜单" }));
+    fireEvent.click(screen.getByRole("button", { name: "高级设置" }));
+    await screen.findByText("自定义模型配置");
+    const details = screen.getByText("自定义模型配置").closest("details")!;
+    details.open = true;
+    fireEvent(details, new Event("toggle"));
+    expect(screen.getByLabelText("文本 API 模型名")).toHaveValue("easy-next");
+    fireEvent.change(screen.getByRole("combobox", { name: "文本提供方" }), { target: { value: "quickrouter-direct" } });
+    expect(screen.getByLabelText("文本 API 模型名")).toHaveValue("direct-next");
+    fireEvent.change(screen.getByLabelText("文本 API 模型名"), { target: { value: "direct-new" } });
+    fireEvent.change(screen.getByRole("combobox", { name: "文本提供方" }), { target: { value: "easy88ai" } });
+    expect(screen.getByLabelText("文本 API 模型名")).toHaveValue("easy-next");
+    fireEvent.change(screen.getByLabelText("文本 API 模型名"), { target: { value: "" } });
+    fireEvent.click(screen.getByRole("button", { name: "保存设置" }));
+    await waitFor(() => expect(request).toHaveBeenCalledTimes(2));
+    expect(JSON.parse(String(request.mock.calls[1][1]?.body)).customModels).toEqual({ easy88ai: { text: "" }, "quickrouter-direct": { text: "direct-new" } });
+  });
+  test("repairs an unsupported image route without silently switching providers", async () => {
+    const request = vi.fn(async () => Response.json({
+      writingProvider: "gpt-6-sol", aiGateway: "easy88ai", quickRouterEndpoint: "main",
+      imageModel: "gpt-image-2.5-sunburst", imageGateway: "easy88ai", imageQuickRouterEndpoint: "main",
+      imageBillingMode: "per_image", imageQuality: "medium",
+    }));
+    vi.stubGlobal("fetch", request);
+    render(<AppShell><div>课程内容</div></AppShell>);
+    fireEvent.click(screen.getByRole("button", { name: "用户菜单" }));
+    fireEvent.click(screen.getByRole("button", { name: "高级设置" }));
+    await screen.findByText("图片模型与提供方或计费方式不兼容，请在图片生成中重新选择。");
+    fireEvent.click(screen.getByRole("button", { name: /^图片生成/ }));
+    fireEvent.change(screen.getByRole("combobox", { name: "图片模型" }), { target: { value: "gpt-image-2.6" } });
+    const providers = screen.getByRole("combobox", { name: "图片提供方" });
+    expect(within(providers).getAllByRole("option").map((option) => option.getAttribute("value"))).toEqual(["easy88ai"]);
+    expect(screen.queryByText("图片模型与提供方或计费方式不兼容，请在图片生成中重新选择。")).not.toBeInTheDocument();
+    expect(request).toHaveBeenCalledTimes(1);
+  });
   beforeEach(() => {
     replace.mockClear();
     pathnameMock.mockReturnValue("/courses");
@@ -214,7 +254,7 @@ describe("AppShell account menu", () => {
         "/api/account/ai-gateway",
         expect.objectContaining({
           method: "PATCH",
-          body: JSON.stringify({
+          body: JSON.stringify({ customModels: {},
             writingProvider: "deepseek-v4-pro",
             aiGateway: "easy88ai",
             quickRouterEndpoint: "main",
@@ -370,7 +410,7 @@ describe("AppShell account menu", () => {
         "/api/account/ai-gateway",
         expect.objectContaining({
           method: "PATCH",
-          body: JSON.stringify({
+          body: JSON.stringify({ customModels: {},
             writingProvider: "gpt-5.6-sol",
             aiGateway: "quickrouter",
             quickRouterEndpoint: "direct",
@@ -437,7 +477,7 @@ describe("AppShell account menu", () => {
         "/api/account/ai-gateway",
         expect.objectContaining({
           method: "PATCH",
-          body: JSON.stringify({
+          body: JSON.stringify({ customModels: {},
             writingProvider: "gpt-5.5",
             aiGateway: "easy88ai",
             quickRouterEndpoint: "main",

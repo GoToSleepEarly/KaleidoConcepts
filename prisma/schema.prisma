@@ -11,11 +11,12 @@ model User {
   username                           String             @unique
   password                           String
   displayName                        String
-  writingProvider                    String             @default("gpt-5.6-sol")
+  writingProvider                    String             @default("gpt-6-sol")
+  customModels                       Json               @default("{}")
   aiGateway                          String             @default("easy88ai")
   quickRouterEndpoint                String             @default("main")
-  imageModel                         String             @default("gpt-image-2")
-  imageGateway                       String             @default("quickrouter")
+  imageModel                         String             @default("gpt-image-2.5")
+  imageGateway                       String             @default("easy88ai")
   imageQuickRouterEndpoint           String             @default("main")
   imageBillingMode                   String             @default("per_image")
   textReasoningEffort                String             @default("medium")

@@ -182,6 +182,30 @@ describe("createStoryOutlineProvider", () => {
     expect(new Headers(((fetchMock.mock.calls[0] as unknown[] | undefined)?.[1] as RequestInit | undefined)?.headers).get("Accept")).toBe("application/json");
   });
 
+  test("sends GPT-6 Sol for both writing and web research", async () => {
+    process.env.EASY88AI_TEXT_API_KEY = "easy-text-key";
+    const request = mockTextResponse();
+    vi.stubGlobal("fetch", request);
+    const provider = createStoryOutlineProvider(undefined, "easy88ai");
+    await provider.generateOutline({ writingProvider: "gpt-6-sol", prompt: "生成大纲" });
+    await provider.searchReference({ writingProvider: "gpt-6-sol", prompt: "整理资料" });
+    expect(fetchBody(request, 0).model).toBe("gpt-6-sol");
+    expect(fetchBody(request, 1)).toMatchObject({ model: "gpt-6-sol", tools: [{ type: "web_search" }] });
+  });
+
+  test.each(["gpt-6-sol", "deepseek-v4-pro"] as const)("uses the custom ID for %s writing and research without changing endpoints", async (model) => {
+    process.env.EASY88AI_TEXT_API_KEY = "easy-text-key";
+    process.env.DEEPSEEK_TEXT_API_KEY = "deepseek-key";
+    const request = mockTextResponse();
+    vi.stubGlobal("fetch", request);
+    const provider = createStoryOutlineProvider(undefined, { aiGateway: "easy88ai", quickRouterEndpoint: "main", textStreamingEnabled: false, customModel: "org/model-next" });
+    await provider.generateOutline({ writingProvider: model, prompt: "write" });
+    await provider.searchReference({ writingProvider: model, prompt: "research" });
+    expect(fetchBody(request, 0).model).toBe("org/model-next");
+    expect(fetchBody(request, 1)).toMatchObject({ model: "org/model-next", tools: [{ type: "web_search" }] });
+    expect((request.mock.calls[0] as unknown[])[0]).toBe(model === "deepseek-v4-pro" ? "https://api.deepseek.com/responses" : "https://api.easy88ai.com/v1/responses");
+  });
+
   test("aggregates an Easy88AI Responses stream without changing the provider result", async () => {
     process.env.EASY88AI_TEXT_API_KEY = "easy-text-key";
     const completedResponse = {
@@ -233,7 +257,7 @@ describe("createStoryOutlineProvider", () => {
 
     await createStoryOutlineProvider(undefined, { aiGateway: "quickrouter", quickRouterEndpoint: "main", textReasoningEffort: "medium", textStreamingEnabled: true }).generateOutline({ writingProvider: "gpt-5.6-sol", prompt: "quick" });
     await createStoryOutlineProvider(undefined, { aiGateway: "crazyrouter", quickRouterEndpoint: "main", textReasoningEffort: "medium", textStreamingEnabled: true }).generateOutline({ writingProvider: "gpt-5.6-sol", prompt: "crazy" });
-    await createStoryOutlineProvider(undefined, { aiGateway: "easy88ai", quickRouterEndpoint: "main", textReasoningEffort: "medium", textStreamingEnabled: true }).generateOutline({ writingProvider: "gpt-5.6-sol", prompt: "easy" });
+    await createStoryOutlineProvider(undefined, { aiGateway: "easy88ai", quickRouterEndpoint: "main", textReasoningEffort: "medium", textStreamingEnabled: true }).generateOutline({ writingProvider: "gpt-6-sol", prompt: "easy" });
     await createStoryOutlineProvider(undefined, { aiGateway: "quickrouter", quickRouterEndpoint: "main", textReasoningEffort: "medium", textStreamingEnabled: true }).generateOutline({ writingProvider: "deepseek-v4-pro", prompt: "deepseek" });
 
     expect(fetchMock).toHaveBeenCalledTimes(4);

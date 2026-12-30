@@ -2,6 +2,7 @@ import { afterEach, beforeEach, describe, expect, test, vi } from "vitest";
 
 import { createSignedAuthSession } from "@/lib/server/auth-session-cookie";
 import { AiGatewayAuthenticationError, aiGatewayFromRequest } from "./request-gateway";
+import { textProviderSettings, imageProviderSettings } from "@/lib/ai-gateway";
 
 const timeoutSettings = {
   textStreamFirstEventTimeoutSeconds: 120,
@@ -18,6 +19,19 @@ function authCookie(userId: string) {
 describe("aiGatewayFromRequest", () => {
   beforeEach(() => vi.stubEnv("AUTH_SESSION_SECRET", "test-session-secret-with-at-least-32-characters"));
   afterEach(() => vi.unstubAllEnvs());
+
+  test("carries valid overrides into request snapshots and rejects malformed persisted values", async () => {
+    const user = { writingProvider: "gpt-6-sol", aiGateway: "quickrouter", quickRouterEndpoint: "direct", imageModel: "gpt-image-2.6", imageGateway: "crazyrouter", imageQuickRouterEndpoint: "main", imageBillingMode: "per_image", imageQuality: "medium", textReasoningEffort: "medium", textStreamingEnabled: true, ...timeoutSettings, customModels: { "quickrouter-direct": { text: "text-next" }, crazyrouter: { image: "image-next" } } };
+    const findUnique = vi.fn().mockResolvedValue(user);
+    const request = new Request("http://localhost/api/test", { headers: { cookie: authCookie("teacher-1") } });
+    const snapshot = await aiGatewayFromRequest(request, { user: { findUnique } });
+    expect(textProviderSettings(snapshot).customModel).toBe("text-next");
+    expect(imageProviderSettings(snapshot)).toMatchObject({ customModel: "image-next", imageQuality: "medium" });
+    findUnique.mockResolvedValue({ ...user, customModels: {} });
+    await expect(aiGatewayFromRequest(request, { user: { findUnique } })).rejects.toThrow("文本模型与提供方不兼容");
+    findUnique.mockResolvedValue({ ...user, customModels: { crazyrouter: { image: 12 } } });
+    await expect(aiGatewayFromRequest(request, { user: { findUnique } })).rejects.toThrow("自定义模型配置无效");
+  });
 
   test("uses the authenticated account preference and ignores unrelated cookies", async () => {
     const findUnique = vi.fn().mockResolvedValue({
@@ -132,7 +146,7 @@ describe("aiGatewayFromRequest", () => {
 
   test("rejects a persisted image combination outside the preset compatibility matrix", async () => {
     const findUnique = vi.fn().mockResolvedValue({
-      writingProvider: "gpt-5.6-sol",
+      writingProvider: "gpt-6-sol",
       aiGateway: "easy88ai",
       quickRouterEndpoint: "main",
       imageModel: "gpt-image-2.5-sunburst",

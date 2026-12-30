@@ -6,6 +6,7 @@ type LoginInput = {
 };
 
 type DbUser = {
+  customModels?: unknown;
   id: string;
   username: string;
   password: string;

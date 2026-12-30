@@ -2,6 +2,7 @@ import { z } from "zod";
 
 export const storyWritingProviderSchema = z.union([
   z.literal("gpt-5.6-sol"),
+  z.literal("gpt-6-sol"),
   z.literal("deepseek-v4-pro"),
 ]);
 
@@ -99,7 +100,7 @@ const sourceReferenceSchema = z.object({
   usableFacts: z.array(z.string()),
   avoidTopics: z.array(z.string()),
   adaptationBoundary: z.string().min(1),
-  researchProvider: z.union([z.literal("gpt-5.6-sol"), z.literal("deepseek-v4-pro"), z.literal("none")]).optional(),
+  researchProvider: z.enum(["gpt-5.5", "gpt-5.6-sol", "gpt-6-sol", "deepseek-v4-pro", "none"]).optional(),
   confirmedAt: z.string().nullable().optional(),
   createdAt: z.string().optional(),
   updatedAt: z.string().optional(),

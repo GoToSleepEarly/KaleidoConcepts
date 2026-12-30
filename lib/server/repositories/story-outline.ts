@@ -1734,7 +1734,7 @@ async function executeStoryOutlineMessage(
       courseId,
       referencesToPersist,
       input.action === "regenerate_reference_materials" || details.needsBackgroundRefresh === true,
-      setting.writingProvider === "deepseek-v4-pro" ? "deepseek-v4-pro" : "gpt-5.6-sol",
+      setting.writingProvider,
     );
     await addMessage(db, courseId, "assistant", "背景资料已整理，请确认。", referenceReviewActions(input, researchPlan), operation.resultAudit("联网整理参考资料"));
     return getStoryOutlineState(db, courseId);

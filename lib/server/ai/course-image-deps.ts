@@ -21,7 +21,7 @@ export function createCourseImageGenerationDeps(input: AiProviderSettingsInput |
   const aiGateway = settings.aiGateway;
   let provider: ReturnType<typeof createCourseImageProvider> | null = null;
   const client = () => (provider ??= createCourseImageProvider(undefined, settings));
-  const model = settings.imageModel;
+  const model = settings.customModel || settings.imageModel;
   return {
     provider: aiGateway === "crazyrouter" ? "crazyrouter_gpt_image_2" as const : aiGateway === "easy88ai" ? "easy88ai_gpt_image_2" as const : "quickrouter_gpt_image_2" as const,
     generate: (input: Parameters<ReturnType<typeof createCourseImageProvider>["generate"]>[0]) => client().generate(input),

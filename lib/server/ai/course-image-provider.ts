@@ -35,7 +35,7 @@ function configFromEnvironment(input: AiProviderSettingsInput | ImageProviderSet
     apiKey,
     gateway,
     baseUrl: aiProviderBaseUrl(settings),
-    model: upstreamImageModel(selectedModel, gateway, selectedBillingMode),
+    model: upstreamImageModel(selectedModel, gateway, selectedBillingMode, typeof input === "object" && "customModel" in input ? input.customModel : undefined),
     timeoutMs: timeoutSeconds * 1_000,
   };
 }

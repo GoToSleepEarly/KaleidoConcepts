@@ -43,6 +43,7 @@ function configFromEnvironment(input: AiProviderSettingsInput | ImageProviderSet
       typeof input === "object" && "imageBillingMode" in input
         ? input.imageBillingMode
         : gateway === "quickrouter" ? "metered" : "per_image",
+      typeof input === "object" && "customModel" in input ? input.customModel : undefined,
     ),
     quality: typeof input === "object" && "imageQuality" in input ? input.imageQuality : "medium",
     timeoutMs: timeoutSeconds * 1_000,

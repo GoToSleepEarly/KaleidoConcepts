@@ -22,6 +22,31 @@ vi.mock("@/lib/server/db", () => ({
 }));
 
 describe("account AI gateway route", () => {
+  test("saves custom models atomically and restores compatibility checks when cleared", async () => {
+    const current = { writingProvider: "gpt-6-sol", aiGateway: "quickrouter", quickRouterEndpoint: "main", imageModel: "gpt-image-2.6", imageGateway: "crazyrouter", imageQuickRouterEndpoint: "main", imageBillingMode: "per_image", imageQuality: "medium", ...timeoutSettings };
+    findUnique.mockResolvedValue(current);
+    update.mockImplementation(async ({ data }) => ({ ...current, ...data }));
+    const send = (customModels?: unknown) => PATCH(new Request("http://localhost/api/account/ai-gateway", { method: "PATCH", headers: { cookie: authCookie() }, body: JSON.stringify({ aiGateway: "quickrouter", ...(customModels === undefined ? {} : { customModels }) }) }));
+    const response = await send({ "quickrouter-main": { text: " new-text " }, crazyrouter: { image: "new-image-c" } });
+    expect(response.status).toBe(200);
+    const saved = await response.json();
+    expect(saved.customModels).toEqual({ "quickrouter-main": { text: "new-text" }, crazyrouter: { image: "new-image-c" } });
+    findUnique.mockResolvedValue({ ...current, customModels: saved.customModels });
+    expect((await send()).status).toBe(200);
+    update.mockClear();
+    expect((await send({})).status).toBe(400);
+    expect((await send({ easy88ai: { text: "bad model" } })).status).toBe(400);
+    expect(update).not.toHaveBeenCalled();
+  });
+  test.each(["gpt-5.6-sol", "gpt-6-sol"])("rejects invalid text provider pairing: %s", async (model) => {
+    findUnique.mockResolvedValue({ writingProvider: model });
+    const response = await PATCH(new Request("http://localhost/api/account/ai-gateway", {
+      method: "PATCH", headers: { cookie: authCookie() },
+      body: JSON.stringify({ writingProvider: model, aiGateway: model === "gpt-6-sol" ? "quickrouter" : "easy88ai" }),
+    }));
+    expect(response.status).toBe(400);
+    expect(update).not.toHaveBeenCalled();
+  });
   beforeEach(() => {
     vi.stubEnv("AUTH_SESSION_SECRET", "test-session-secret-with-at-least-32-characters");
     findUnique.mockReset();
@@ -51,7 +76,7 @@ describe("account AI gateway route", () => {
       }),
     );
 
-    await expect(response.json()).resolves.toEqual({
+    await expect(response.json()).resolves.toEqual({ customModels: {},
       writingProvider: "deepseek-v4-pro",
       aiGateway: "crazyrouter",
       quickRouterEndpoint: "direct",
@@ -119,7 +144,7 @@ describe("account AI gateway route", () => {
       }),
     );
 
-    await expect(response.json()).resolves.toEqual({
+    await expect(response.json()).resolves.toEqual({ customModels: {},
       writingProvider: "deepseek-v4-pro",
       aiGateway: "crazyrouter",
       quickRouterEndpoint: "direct",
@@ -134,7 +159,7 @@ describe("account AI gateway route", () => {
     });
     expect(update).toHaveBeenCalledWith({
       where: { id: "user-1" },
-      data: {
+      data: { customModels: {},
         writingProvider: "deepseek-v4-pro",
         aiGateway: "crazyrouter",
         quickRouterEndpoint: "direct",
@@ -195,7 +220,7 @@ describe("account AI gateway route", () => {
     expect(response.status).toBe(200);
     expect(update).toHaveBeenCalledWith({
       where: { id: "user-1" },
-      data: {
+      data: { customModels: {},
         writingProvider: "deepseek-v4-pro",
         aiGateway: "crazyrouter",
         quickRouterEndpoint: "direct",
@@ -245,8 +270,8 @@ describe("account AI gateway route", () => {
   });
 
   test("PATCH accepts Easy88AI for the standard image model", async () => {
-    findUnique.mockResolvedValue({ id: "user-1", writingProvider: "gpt-5.6-sol", aiGateway: "easy88ai", quickRouterEndpoint: "main", imageModel: "gpt-image-2", imageGateway: "quickrouter", imageQuickRouterEndpoint: "main", imageBillingMode: "metered", ...timeoutSettings });
-    update.mockResolvedValue({ id: "user-1", writingProvider: "gpt-5.6-sol", aiGateway: "easy88ai", quickRouterEndpoint: "main", imageModel: "gpt-image-2", imageGateway: "easy88ai", imageQuickRouterEndpoint: "main", imageBillingMode: "per_image", ...timeoutSettings });
+    findUnique.mockResolvedValue({ id: "user-1", writingProvider: "gpt-6-sol", aiGateway: "easy88ai", quickRouterEndpoint: "main", imageModel: "gpt-image-2", imageGateway: "quickrouter", imageQuickRouterEndpoint: "main", imageBillingMode: "metered", ...timeoutSettings });
+    update.mockResolvedValue({ id: "user-1", writingProvider: "gpt-6-sol", aiGateway: "easy88ai", quickRouterEndpoint: "main", imageModel: "gpt-image-2", imageGateway: "easy88ai", imageQuickRouterEndpoint: "main", imageBillingMode: "per_image", ...timeoutSettings });
 
     const response = await PATCH(
       new Request("http://localhost/api/account/ai-gateway", {
@@ -261,7 +286,7 @@ describe("account AI gateway route", () => {
   });
 
   test("PATCH rejects a stream hard limit that is not greater than its activity timeouts", async () => {
-    findUnique.mockResolvedValue({ id: "user-1", writingProvider: "gpt-5.6-sol", aiGateway: "easy88ai", quickRouterEndpoint: "main", imageModel: "gpt-image-2", imageGateway: "quickrouter", imageQuickRouterEndpoint: "main", imageBillingMode: "metered", ...timeoutSettings });
+    findUnique.mockResolvedValue({ id: "user-1", writingProvider: "gpt-6-sol", aiGateway: "easy88ai", quickRouterEndpoint: "main", imageModel: "gpt-image-2", imageGateway: "quickrouter", imageQuickRouterEndpoint: "main", imageBillingMode: "metered", ...timeoutSettings });
 
     const response = await PATCH(new Request("http://localhost/api/account/ai-gateway", {
       method: "PATCH",

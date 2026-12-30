@@ -327,4 +327,29 @@ describe("course image provider", () => {
     const body = JSON.parse(String(init?.body));
     expect(body).toMatchObject({ model: "gpt-image-2.5-sunburst-c", quality: "medium" });
   });
+
+  test.each(["gpt-image-2.5", "gpt-image-2.6"] as const)("uses %s for Easy88AI generation and edits", async (model) => {
+    process.env.EASY88AI_IMAGE_API_KEY = "easy-image-key";
+    const request = vi.fn(async () => Response.json({ data: [{ url: "https://example.com/image.webp" }] }));
+    vi.stubGlobal("fetch", request);
+    const provider = createCourseImageProvider(undefined, { aiGateway: "easy88ai", quickRouterEndpoint: "main", imageModel: model, imageBillingMode: "per_image", imageQuality: "medium" });
+    await provider.generate({ prompt: "scene", quality: "medium" });
+    await provider.edit({ prompt: "edit", imageDataUrls: ["data:image/png;base64,aGVsbG8="], quality: "medium" });
+    const first = (request.mock.calls[0] as unknown[])[1] as RequestInit;
+    const second = (request.mock.calls[1] as unknown[])[1] as RequestInit;
+    expect(JSON.parse(String(first.body)).model).toBe(model);
+    expect((second.body as FormData).get("model")).toBe(model);
+  });
+
+  test("custom model bypasses preset mapping without adding billing suffixes", async () => {
+    process.env.QUICKROUTER_IMAGE_API_KEY = "image-key";
+    const request = vi.fn(async () => Response.json({ data: [{ url: "https://example.com/image.webp" }] }));
+    vi.stubGlobal("fetch", request);
+    const provider = createCourseImageProvider(undefined, { aiGateway: "quickrouter", quickRouterEndpoint: "direct", imageModel: "gpt-image-2.6", imageBillingMode: "per_image", imageQuality: "medium", customModel: "org/image-next-c" });
+    await provider.generate({ prompt: "scene", quality: "medium" });
+    await provider.edit({ prompt: "edit", imageDataUrls: ["data:image/png;base64,aGVsbG8="], quality: "medium" });
+    expect((request.mock.calls[0] as unknown[])[0]).toBe("https://api.quickrouter.us/v1/images/generations");
+    expect(JSON.parse(String(((request.mock.calls[0] as unknown[])[1] as RequestInit).body))).toMatchObject({ model: "org/image-next-c", quality: "medium" });
+    expect((((request.mock.calls[1] as unknown[])[1] as RequestInit).body as FormData).get("model")).toBe("org/image-next-c");
+  });
 });
