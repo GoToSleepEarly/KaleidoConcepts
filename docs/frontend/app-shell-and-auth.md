@@ -291,7 +291,7 @@ There is no second account area in the sidebar.
 - 新请求使用保存后的账号配置快照；文本写作与联网研究、课程图片生成与编辑、人物图片生成与编辑统一解析。已有成果与运行中任务保持原样，配置错误沿用现有失败与重试机制，不自动切回预置模型。
 - 本轮不增加管理页、权限系统、模型列表同步、付费连通测试或批量迁移。历史业务字段仍保存预置模型类型，实际请求与开发日志使用自定义 ID；不把预置类型当成实际计费模型。
 - 验收覆盖按渠道隔离、清除与省略字段、服务端校验、所有生成入口的真实模型名及现有失败恢复逻辑。生产字段变更通过 Prisma migration。
-- 实施状态：已实现。`pnpm test` 通过 101 个文件 / 894 项测试；`pnpm lint`、`pnpm exec tsc --noEmit`、`pnpm prisma:generate`、`pnpm exec prisma validate`、`pnpm build`、UTF-8 乱码扫描及 `git diff --check` 通过。新增 JSONB migration 在独立临时 PostgreSQL 中验证通过，已有与新账号均默认空配置，配置可往返保存且账号隔离。临时数据库停止后的目录清理遇到 Windows EBUSY，后续清理命令被自动审批以“blocked by policy”拒绝，临时目录保留。本地业务数据库与生产未迁移，未调用付费 AI，未进行浏览器人工验收。提交号：未提交，待用户验收。
+- 实施状态：已实现。`pnpm test` 通过 101 个文件 / 894 项测试；`pnpm lint`、`pnpm exec tsc --noEmit`、`pnpm prisma:generate`、`pnpm exec prisma validate`、`pnpm build`、UTF-8 乱码扫描及 `git diff --check` 通过。新增 JSONB migration 在独立临时 PostgreSQL 中验证通过，已有与新账号均默认空配置，配置可往返保存且账号隔离。临时数据库停止后的目录清理遇到 Windows EBUSY，后续清理命令被自动审批以“blocked by policy”拒绝，临时目录保留。本地业务数据库与生产未迁移，未调用付费 AI，未进行浏览器人工验收。实现提交：`5a0141c`；待用户验收。
 
 ### Easy88AI 文本模型迁移（2026-12-30，已实现，待用户验收）
 
@@ -314,7 +314,7 @@ There is no second account area in the sidebar.
 - `PATCH /api/account/ai-gateway` 和生成前配置读取共用兼容规则；不兼容保存返回 HTTP 400 与 message，生成前拦截无效组合。人物图片、课程插图和编辑均复用真实上游映射。
 - 本轮不自动重生成已有图片，不进行付费模型探测；目录存在不等于生成与编辑端到端已验证。验证覆盖兼容矩阵、旧配置修复、请求模型名、账号默认值与无效组合拒绝。
 
-实施验证：`pnpm test` 通过 100 个文件 / 879 项测试；`pnpm lint`、`pnpm exec tsc --noEmit`、`pnpm exec prisma validate`、`pnpm build`、UTF-8 乱码扫描与 `git diff --check` 通过。迁移 SQL 已在独立临时 PostgreSQL 的回滚事务中执行验证：仅迁移 Easy88AI GPT-5.6 账号、其他选择与旧图片配置保持不变、新账号默认值正确、重复执行安全。本地业务数据库未启动，因此未对其执行迁移；未发布生产、未进行付费生成或浏览器人工验收。提交号：未提交，待用户验收。
+实施验证：`pnpm test` 通过 100 个文件 / 879 项测试；`pnpm lint`、`pnpm exec tsc --noEmit`、`pnpm exec prisma validate`、`pnpm build`、UTF-8 乱码扫描与 `git diff --check` 通过。迁移 SQL 已在独立临时 PostgreSQL 的回滚事务中执行验证：仅迁移 Easy88AI GPT-5.6 账号、其他选择与旧图片配置保持不变、新账号默认值正确、重复执行安全。本地业务数据库未启动，因此未对其执行迁移；未发布生产、未进行付费生成或浏览器人工验收。实现提交：`5a0141c`；待用户验收。
 
 账户菜单提供“高级设置”，统一管理当前账号的 AI 模型、预置提供方和运行偏好，不允许老师输入任意 Base URL 或 API Key。弹窗使用“分类导航 + 单列详情”：桌面与 iPad 显示左侧分类导航，窄屏显示顶部分类选择；当前分类为“文本生成”和“图片生成”。新增分类只增加导航项，分类内新增设置沿纵向增加配置行，不再使用固定两列承载全部设置。
 
