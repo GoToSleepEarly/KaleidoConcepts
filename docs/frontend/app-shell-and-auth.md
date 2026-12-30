@@ -299,6 +299,8 @@ There is no second account area in the sidebar.
 - GET / PATCH /api/account/ai-gateway 返回 User.textMaxOutputTokens，PATCH 省略时保留原值，非法值返回 400，不写入。保存失败保留输入供修改。
 - 所有文本生成和联网请求使用启动时的账号快照，截断时报告本次上限，用户调整后可重试。图片生成不使用此参数。
 
+已实现，待用户验收。提交 `266ece0`。验证通过 `pnpm test`（101 个文件、899 项）、`pnpm lint`、`pnpm exec tsc --noEmit`、`pnpm exec prisma validate`、`pnpm build`、`git diff --cached --check` 和中文乱码扫描。临时 PostgreSQL 事务验证新旧账号默认值与单账号更新隔离，未迁移业务库，未调用付费生成。
+
 ### Easy88AI 文本模型迁移（2026-12-30，已实现，待用户验收）
 
 - 需求：Easy88AI 下线 `gpt-5.6-sol` 后，恢复已有账号的文本生成与联网研究能力。
