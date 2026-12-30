@@ -5,6 +5,7 @@ import { AiGatewayAuthenticationError, aiGatewayFromRequest } from "./request-ga
 import { textProviderSettings, imageProviderSettings } from "@/lib/ai-gateway";
 
 const timeoutSettings = {
+  textMaxOutputTokens: 24000,
   textStreamFirstEventTimeoutSeconds: 120,
   textStreamIdleTimeoutSeconds: 180,
   textStreamMaxDurationSeconds: 1_200,
@@ -25,6 +26,7 @@ describe("aiGatewayFromRequest", () => {
     const findUnique = vi.fn().mockResolvedValue(user);
     const request = new Request("http://localhost/api/test", { headers: { cookie: authCookie("teacher-1") } });
     const snapshot = await aiGatewayFromRequest(request, { user: { findUnique } });
+    expect(textProviderSettings(snapshot).textMaxOutputTokens).toBe(24000);
     expect(textProviderSettings(snapshot).customModel).toBe("text-next");
     expect(imageProviderSettings(snapshot)).toMatchObject({ customModel: "image-next", imageQuality: "medium" });
     findUnique.mockResolvedValue({ ...user, customModels: {} });

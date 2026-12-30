@@ -19,6 +19,7 @@ type DbUser = {
   imageQuickRouterEndpoint?: AccountAiSettings["imageQuickRouterEndpoint"];
   imageBillingMode?: AccountAiSettings["imageBillingMode"];
   textReasoningEffort?: AccountAiSettings["textReasoningEffort"];
+  textMaxOutputTokens?: AccountAiSettings["textMaxOutputTokens"];
   textStreamingEnabled?: AccountAiSettings["textStreamingEnabled"];
   textStreamFirstEventTimeoutSeconds?: AccountAiSettings["textStreamFirstEventTimeoutSeconds"];
   textStreamIdleTimeoutSeconds?: AccountAiSettings["textStreamIdleTimeoutSeconds"];

@@ -293,6 +293,12 @@ There is no second account area in the sidebar.
 - 验收覆盖按渠道隔离、清除与省略字段、服务端校验、所有生成入口的真实模型名及现有失败恢复逻辑。生产字段变更通过 Prisma migration。
 - 实施状态：已实现。`pnpm test` 通过 101 个文件 / 894 项测试；`pnpm lint`、`pnpm exec tsc --noEmit`、`pnpm prisma:generate`、`pnpm exec prisma validate`、`pnpm build`、UTF-8 乱码扫描及 `git diff --check` 通过。新增 JSONB migration 在独立临时 PostgreSQL 中验证通过，已有与新账号均默认空配置，配置可往返保存且账号隔离。临时数据库停止后的目录清理遇到 Windows EBUSY，后续清理命令被自动审批以“blocked by policy”拒绝，临时目录保留。本地业务数据库与生产未迁移，未调用付费 AI，未进行浏览器人工验收。实现提交：`5a0141c`；待用户验收。
 
+### 文本最大输出 Tokens（2026-12-30）
+
+- 高级设置 → 文本生成 → 生成偏好，填写 1,024 到 128,000 的整数。新旧账号默认 16,500。推理与正文共用额度，实际可用上限取决于模型。
+- GET / PATCH /api/account/ai-gateway 返回 User.textMaxOutputTokens，PATCH 省略时保留原值，非法值返回 400，不写入。保存失败保留输入供修改。
+- 所有文本生成和联网请求使用启动时的账号快照，截断时报告本次上限，用户调整后可重试。图片生成不使用此参数。
+
 ### Easy88AI 文本模型迁移（2026-12-30，已实现，待用户验收）
 
 - 需求：Easy88AI 下线 `gpt-5.6-sol` 后，恢复已有账号的文本生成与联网研究能力。

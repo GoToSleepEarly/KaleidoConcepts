@@ -1,7 +1,7 @@
 import { Agent, fetch as undiciFetch, type Dispatcher, type RequestInit as UndiciRequestInit } from "undici";
 
 import type { StoryWritingProvider } from "@/lib/contracts/api";
-import { aiProviderBaseUrl, defaultTextTimeoutSettings, normalizeAiProviderSettings, textProviderSettings, upstreamTextModel, type AccountAiSettings, type AiGateway, type AiProviderSettings, type AiProviderSettingsInput, type TextGenerationModel, type TextProviderSettings, type TextReasoningEffort } from "@/lib/ai-gateway";
+import { TEXT_OUTPUT_TOKENS, aiProviderBaseUrl, defaultTextTimeoutSettings, normalizeAiProviderSettings, textProviderSettings, upstreamTextModel, type AccountAiSettings, type AiGateway, type AiProviderSettings, type AiProviderSettingsInput, type TextGenerationModel, type TextProviderSettings, type TextReasoningEffort } from "@/lib/ai-gateway";
 
 import { devAiLog } from "./dev-ai-log";
 
@@ -71,7 +71,6 @@ export class AiProviderResultUnknownError extends Error {
 
 const textDispatchers = new Map<string, Dispatcher>();
 const transportTimeoutMarginMs = 30_000;
-const textMaxOutputTokens = 8_000;
 
 export function textTransportTimeoutMs(requestTimeoutMs: number) {
   return requestTimeoutMs + transportTimeoutMarginMs;
@@ -133,6 +132,7 @@ function outputText(data: ResponsesData) {
 
 export class StoryOutlineIncompleteResponseError extends Error {
   constructor(
+    textMaxOutputTokens: number,
     readonly reason?: string,
     readonly usage?: StoryOutlineUsage,
   ) {
@@ -335,6 +335,9 @@ function isAmbiguousTimeout(error: unknown) {
 
 export function createStoryOutlineProvider(config?: ProviderConfig, selectedSettings: SelectedTextSettings = "quickrouter") {
   const textSettings = normalizedTextSettings(selectedSettings);
+  const textMaxOutputTokens = typeof selectedSettings === "object" && "textMaxOutputTokens" in selectedSettings
+    ? selectedSettings.textMaxOutputTokens ?? TEXT_OUTPUT_TOKENS.default
+    : TEXT_OUTPUT_TOKENS.default;
   function resolvedConfig(model?: TextGenerationModel) {
     if (model === "deepseek-v4-pro") {
       const activeConfig = deepSeekConfigFromEnvironment(textSettings);
@@ -462,7 +465,7 @@ export function createStoryOutlineProvider(config?: ProviderConfig, selectedSett
       throw error;
     }
     if (data.status === "incomplete") {
-      const error = new StoryOutlineIncompleteResponseError(data.incomplete_details?.reason, responseUsage(data));
+      const error = new StoryOutlineIncompleteResponseError(textMaxOutputTokens, data.incomplete_details?.reason, responseUsage(data));
       devAiLog({
         operation,
         phase: "error",

@@ -26,6 +26,12 @@ export const TEXT_TIMEOUT_LIMITS = {
   nonStreamSeconds: { min: 60, max: 1_800 },
 } as const;
 
+export const TEXT_OUTPUT_TOKENS = { min: 1024, max: 128_000, default: 16_500 } as const;
+
+export function isTextOutputLimitValid(value: number) {
+  return Number.isInteger(value) && value >= TEXT_OUTPUT_TOKENS.min && value <= TEXT_OUTPUT_TOKENS.max;
+}
+
 export type TextTimeoutSettings = {
   textStreamFirstEventTimeoutSeconds: number;
   textStreamIdleTimeoutSeconds: number;
@@ -63,6 +69,7 @@ export type ImageProviderSettings = AiProviderSettings & {
 export type TextProviderSettings = AiProviderSettings & {
   customModel?: string;
   textReasoningEffort: TextReasoningEffort;
+  textMaxOutputTokens: number;
   textStreamingEnabled: boolean;
 } & TextTimeoutSettings;
 
@@ -76,6 +83,7 @@ export type AccountAiSettings = {
   imageQuickRouterEndpoint: QuickRouterEndpoint;
   imageBillingMode: ImageBillingMode;
   textReasoningEffort: TextReasoningEffort;
+  textMaxOutputTokens: number;
   textStreamingEnabled: boolean;
   textStreamFirstEventTimeoutSeconds: number;
   textStreamIdleTimeoutSeconds: number;
@@ -240,6 +248,7 @@ export function textProviderSettings(settings: AccountAiSettings): TextProviderS
     aiGateway: settings.aiGateway,
     quickRouterEndpoint: settings.quickRouterEndpoint,
     textReasoningEffort: settings.textReasoningEffort,
+    textMaxOutputTokens: settings.textMaxOutputTokens,
     textStreamingEnabled: settings.textStreamingEnabled,
     textStreamFirstEventTimeoutSeconds: settings.textStreamFirstEventTimeoutSeconds,
     textStreamIdleTimeoutSeconds: settings.textStreamIdleTimeoutSeconds,

@@ -132,12 +132,14 @@ describe("createStoryOutlineProvider", () => {
       aiGateway: "quickrouter",
       quickRouterEndpoint: "main",
       textStreamingEnabled: false,
+      textMaxOutputTokens: 24000,
       textNonStreamTimeoutSeconds: 360,
     }).generateOutline({
       writingProvider: "gpt-5.6-sol",
       prompt: "生成较长的课程正文",
     });
 
+    expect(fetchBody(fetchMock, 0).max_output_tokens).toBe(24000);
     expect(timeoutSpy).toHaveBeenCalledWith(360_000);
     const init = (fetchMock.mock.calls[0] as unknown[] | undefined)?.[1] as (RequestInit & { dispatcher?: unknown }) | undefined;
     expect(init?.dispatcher).toBeDefined();
@@ -466,7 +468,7 @@ describe("createStoryOutlineProvider", () => {
       ),
     );
 
-    const result = createStoryOutlineProvider().generateOutline({
+    const result = createStoryOutlineProvider(undefined, { aiGateway: "quickrouter", quickRouterEndpoint: "main", textMaxOutputTokens: 8000 }).generateOutline({
       writingProvider: "gpt-5.6-sol",
       prompt: "生成视觉方案",
     });
@@ -504,7 +506,7 @@ describe("createStoryOutlineProvider", () => {
     expect(new Headers(((fetchMock.mock.calls[0] as unknown[] | undefined)?.[1] as RequestInit | undefined)?.headers).get("Authorization")).toBe("Bearer deepseek-text-key");
     expect(body.model).toBe("deepseek-v4-pro");
     expect(body.input).toBe("生成大纲");
-    expect(body.max_output_tokens).toBe(8_000);
+    expect(body.max_output_tokens).toBe(16_500);
     expect(result).toEqual({
       text: '{"ok":true}',
       usage: {
@@ -542,8 +544,8 @@ describe("createStoryOutlineProvider", () => {
     await provider.generateOutline({ writingProvider: "gpt-5.6-sol", prompt: "生成大纲" });
     await provider.searchReference({ writingProvider: "gpt-5.6-sol", prompt: "整理资料" });
 
-    expect(fetchBody(fetchMock, 0).max_output_tokens).toBe(8_000);
-    expect(fetchBody(fetchMock, 1).max_output_tokens).toBe(8_000);
+    expect(fetchBody(fetchMock, 0).max_output_tokens).toBe(16_500);
+    expect(fetchBody(fetchMock, 1).max_output_tokens).toBe(16_500);
   });
 
   test("throws a business configuration error when QuickRouter key is missing", async () => {
@@ -619,7 +621,7 @@ describe("createStoryOutlineProvider", () => {
 
     expect(fetchBody(fetchMock)).toMatchObject({
       reasoning: { effort: "low" },
-      max_output_tokens: 8_000,
+      max_output_tokens: 16_500,
     });
   });
 

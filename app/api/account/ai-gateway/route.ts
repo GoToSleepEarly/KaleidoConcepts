@@ -1,7 +1,7 @@
 import { NextResponse } from "next/server";
 import { z } from "zod";
 import { customModelsSchema, customTextModel, customImageModel } from "@/lib/ai-custom-models";
-import { isTextSelectionSupported, type TextGenerationModel } from "@/lib/ai-gateway";
+import { TEXT_OUTPUT_TOKENS, isTextSelectionSupported, type TextGenerationModel } from "@/lib/ai-gateway";
 
 import { authenticatedUserId } from "@/lib/server/auth-session-cookie";
 import { AI_GATEWAYS, IMAGE_BILLING_MODES, IMAGE_GENERATION_MODELS, IMAGE_QUALITIES, IMAGE_TIMEOUT_DEFAULT_SECONDS, IMAGE_TIMEOUT_LIMITS, QUICKROUTER_ENDPOINTS, TEXT_GENERATION_MODELS, TEXT_REASONING_EFFORTS, TEXT_TIMEOUT_LIMITS, defaultTextTimeoutSettings, imageQualityForSelection, isImageSelectionSupported, isImageTimeoutValid, isTextTimeoutSettingsValid } from "@/lib/ai-gateway";
@@ -18,6 +18,7 @@ const inputSchema = z
     quickRouterEndpoint: z.enum(QUICKROUTER_ENDPOINTS).optional(),
     writingProvider: z.enum(TEXT_GENERATION_MODELS).optional(),
     textReasoningEffort: z.enum(TEXT_REASONING_EFFORTS).optional(),
+    textMaxOutputTokens: z.number().int().min(TEXT_OUTPUT_TOKENS.min).max(TEXT_OUTPUT_TOKENS.max).optional(),
     textStreamingEnabled: z.boolean().optional(),
     textStreamFirstEventTimeoutSeconds: z.number().int().min(TEXT_TIMEOUT_LIMITS.streamFirstEventSeconds.min).max(TEXT_TIMEOUT_LIMITS.streamFirstEventSeconds.max).optional(),
     textStreamIdleTimeoutSeconds: z.number().int().min(TEXT_TIMEOUT_LIMITS.streamIdleSeconds.min).max(TEXT_TIMEOUT_LIMITS.streamIdleSeconds.max).optional(),
@@ -43,6 +44,7 @@ export async function GET(request: Request) {
     imageQuickRouterEndpoint: user.imageQuickRouterEndpoint,
     imageBillingMode: user.imageBillingMode,
     textReasoningEffort: user.textReasoningEffort,
+    textMaxOutputTokens: user.textMaxOutputTokens ?? TEXT_OUTPUT_TOKENS.default,
     textStreamingEnabled: user.textStreamingEnabled,
     textStreamFirstEventTimeoutSeconds: user.textStreamFirstEventTimeoutSeconds,
     textStreamIdleTimeoutSeconds: user.textStreamIdleTimeoutSeconds,
@@ -100,6 +102,7 @@ export async function PATCH(request: Request) {
       imageQuickRouterEndpoint: input.data.imageQuickRouterEndpoint ?? current.imageQuickRouterEndpoint,
       imageBillingMode,
       textReasoningEffort: input.data.textReasoningEffort ?? current.textReasoningEffort,
+      textMaxOutputTokens: input.data.textMaxOutputTokens ?? current.textMaxOutputTokens,
       textStreamingEnabled: input.data.textStreamingEnabled ?? current.textStreamingEnabled,
       ...timeoutSettings,
       imageQuality,
@@ -116,6 +119,7 @@ export async function PATCH(request: Request) {
     imageQuickRouterEndpoint: user.imageQuickRouterEndpoint,
     imageBillingMode: user.imageBillingMode,
     textReasoningEffort: user.textReasoningEffort,
+    textMaxOutputTokens: user.textMaxOutputTokens ?? TEXT_OUTPUT_TOKENS.default,
     textStreamingEnabled: user.textStreamingEnabled,
     textStreamFirstEventTimeoutSeconds: user.textStreamFirstEventTimeoutSeconds,
     textStreamIdleTimeoutSeconds: user.textStreamIdleTimeoutSeconds,

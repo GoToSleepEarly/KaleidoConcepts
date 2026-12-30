@@ -238,6 +238,12 @@ describe("AppShell account menu", () => {
     expect(within(imageSettings).getByRole("spinbutton", { name: "图片生成最长等待 分钟" })).toHaveValue(10);
     fireEvent.click(textCategory);
     const textSettingsAfterTab = screen.getByRole("region", { name: "文本生成" });
+    const limit = within(textSettingsAfterTab).getByRole("spinbutton", { name: "最大输出 Tokens" });
+    expect(limit).toHaveValue(16500);
+    fireEvent.change(limit, { target: { value: "" } });
+    fireEvent.click(screen.getByRole("button", { name: "保存设置" }));
+    expect(request).toHaveBeenCalledTimes(1);
+    fireEvent.change(limit, { target: { value: "24000" } });
     const streamingSwitchAfterTab = within(textSettingsAfterTab).getByRole("switch", { name: "流式返回" });
     fireEvent.change(within(textSettingsAfterTab).getByRole("spinbutton", { name: "首个上游响应 秒" }), { target: { value: "150" } });
     fireEvent.change(within(textSettingsAfterTab).getByRole("spinbutton", { name: "上游活动空闲 秒" }), { target: { value: "240" } });
@@ -263,6 +269,7 @@ describe("AppShell account menu", () => {
             imageQuickRouterEndpoint: "main",
             imageBillingMode: "per_image",
             textReasoningEffort: "high",
+            textMaxOutputTokens: 24000,
             textStreamingEnabled: false,
             textStreamFirstEventTimeoutSeconds: 150,
             textStreamIdleTimeoutSeconds: 240,
@@ -419,6 +426,7 @@ describe("AppShell account menu", () => {
             imageQuickRouterEndpoint: "main",
             imageBillingMode: "per_image",
             textReasoningEffort: "medium",
+            textMaxOutputTokens: 16500,
             textStreamingEnabled: true,
             textStreamFirstEventTimeoutSeconds: 360,
             textStreamIdleTimeoutSeconds: 360,
@@ -486,6 +494,7 @@ describe("AppShell account menu", () => {
             imageQuickRouterEndpoint: "direct",
             imageBillingMode: "per_image",
             textReasoningEffort: "medium",
+            textMaxOutputTokens: 16500,
             textStreamingEnabled: true,
             textStreamFirstEventTimeoutSeconds: 360,
             textStreamIdleTimeoutSeconds: 360,

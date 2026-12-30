@@ -20,6 +20,7 @@ model User {
   imageQuickRouterEndpoint           String             @default("main")
   imageBillingMode                   String             @default("per_image")
   textReasoningEffort                String             @default("medium")
+  textMaxOutputTokens                Int                @default(16500)
   textStreamingEnabled               Boolean            @default(true)
   textStreamFirstEventTimeoutSeconds Int                @default(360)
   textStreamIdleTimeoutSeconds       Int                @default(360)

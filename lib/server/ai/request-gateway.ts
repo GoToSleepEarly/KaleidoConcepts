@@ -1,6 +1,6 @@
 import { authenticatedUserId } from "@/lib/server/auth-session-cookie";
 import { customModelsSchema, customTextModel, customImageModel } from "@/lib/ai-custom-models";
-import { isTextSelectionSupported } from "@/lib/ai-gateway";
+import { isTextSelectionSupported, isTextOutputLimitValid, TEXT_OUTPUT_TOKENS } from "@/lib/ai-gateway";
 import { AI_GATEWAYS, IMAGE_BILLING_MODES, IMAGE_GENERATION_MODELS, IMAGE_QUALITIES, IMAGE_TIMEOUT_DEFAULT_SECONDS, QUICKROUTER_ENDPOINTS, TEXT_GENERATION_MODELS, TEXT_REASONING_EFFORTS, imageQualityForSelection, isImageSelectionSupported, isImageTimeoutValid, isTextTimeoutSettingsValid, type AccountAiSettings } from "@/lib/ai-gateway";
 import { getDb } from "@/lib/server/db";
 import type { AuthDb } from "@/lib/server/repositories/auth";
@@ -24,6 +24,8 @@ export async function aiGatewayFromRequest(request: Request, db: { user: Pick<Au
   const textOverride = customTextModel({ ...user, customModels });
   const imageOverride = customImageModel({ customModels, imageGateway: user.imageGateway as AccountAiSettings["imageGateway"], imageQuickRouterEndpoint: user.imageQuickRouterEndpoint as AccountAiSettings["imageQuickRouterEndpoint"] });
   if (!textOverride && !isTextSelectionSupported(user.writingProvider, user.aiGateway)) throw new Error("账户文本模型与提供方不兼容，请在高级设置中重新选择");
+  const textMaxOutputTokens = user.textMaxOutputTokens ?? TEXT_OUTPUT_TOKENS.default;
+  if (!isTextOutputLimitValid(textMaxOutputTokens)) throw new Error("最大输出 Tokens 无效，请在高级设置中重新保存");
   const timeoutSettings = {
     textStreamFirstEventTimeoutSeconds: user.textStreamFirstEventTimeoutSeconds as number,
     textStreamIdleTimeoutSeconds: user.textStreamIdleTimeoutSeconds as number,
@@ -45,6 +47,7 @@ export async function aiGatewayFromRequest(request: Request, db: { user: Pick<Au
     imageQuickRouterEndpoint: user.imageQuickRouterEndpoint as AccountAiSettings["imageQuickRouterEndpoint"],
     imageBillingMode: user.imageBillingMode as AccountAiSettings["imageBillingMode"],
     textReasoningEffort: user.textReasoningEffort as AccountAiSettings["textReasoningEffort"],
+    textMaxOutputTokens,
     textStreamingEnabled: user.textStreamingEnabled,
     ...timeoutSettings,
     imageQuality: imageQualityForSelection(user.imageModel as AccountAiSettings["imageModel"], user.imageGateway as AccountAiSettings["imageGateway"], user.imageBillingMode as AccountAiSettings["imageBillingMode"], user.imageQuality as AccountAiSettings["imageQuality"], imageOverride),

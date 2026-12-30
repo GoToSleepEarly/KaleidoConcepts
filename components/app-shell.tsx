@@ -10,7 +10,7 @@ import { BookOpen, ChevronDown, FileText, ImageIcon, ListChecks, LoaderCircle, L
 import { PersonAvatar } from "@/components/person-avatar";
 import { Button } from "@/components/ui/button";
 import { Dialog } from "@/components/ui/dialog";
-import { IMAGE_QUALITIES, IMAGE_TIMEOUT_DEFAULT_SECONDS, IMAGE_TIMEOUT_LIMITS, TEXT_GENERATION_MODELS, TEXT_TIMEOUT_DEFAULTS, billingModesForImageSelection, imageBillingModeLabels, imageModelLabels, imageQualityForSelection, imageQualityLabels, isImageTimeoutValid, isTextTimeoutSettingsValid, reasoningEffortsForModel, textModelLabels, textReasoningEffortLabels, type AccountAiSettings, type AiGateway, type ImageBillingMode, type ImageGenerationModel, type ImageQuality, type QuickRouterEndpoint, type TextGenerationModel, type TextReasoningEffort } from "@/lib/ai-gateway";
+import { IMAGE_QUALITIES, IMAGE_TIMEOUT_DEFAULT_SECONDS, IMAGE_TIMEOUT_LIMITS, TEXT_GENERATION_MODELS, TEXT_OUTPUT_TOKENS, isTextOutputLimitValid, TEXT_TIMEOUT_DEFAULTS, billingModesForImageSelection, imageBillingModeLabels, imageModelLabels, imageQualityForSelection, imageQualityLabels, isImageTimeoutValid, isTextTimeoutSettingsValid, reasoningEffortsForModel, textModelLabels, textReasoningEffortLabels, type AccountAiSettings, type AiGateway, type ImageBillingMode, type ImageGenerationModel, type ImageQuality, type QuickRouterEndpoint, type TextGenerationModel, type TextReasoningEffort } from "@/lib/ai-gateway";
 import { authenticatedFetch, type AuthSession } from "@/lib/auth-client";
 import { cn } from "@/lib/utils";
 
@@ -133,6 +133,7 @@ export function AppShell({ children, session }: { children: React.ReactNode; ses
   const [imageQuickRouterEndpoint, setImageQuickRouterEndpoint] = useState<QuickRouterEndpoint>("main");
   const [imageBillingMode, setImageBillingMode] = useState<ImageBillingMode>("per_image");
   const [textReasoningEffort, setTextReasoningEffort] = useState<TextReasoningEffort>("medium");
+  const [outputLimit, setOutputLimit] = useState(String(TEXT_OUTPUT_TOKENS.default));
   const [textStreamingEnabled, setTextStreamingEnabled] = useState(true);
   const [textStreamFirstEventTimeoutSeconds, setTextStreamFirstEventTimeoutSeconds] = useState<number>(TEXT_TIMEOUT_DEFAULTS.streamFirstEventSeconds);
   const [textStreamIdleTimeoutSeconds, setTextStreamIdleTimeoutSeconds] = useState<number>(TEXT_TIMEOUT_DEFAULTS.streamIdleSeconds);
@@ -227,6 +228,7 @@ export function AppShell({ children, session }: { children: React.ReactNode; ses
       setImageQuickRouterEndpoint(result.imageQuickRouterEndpoint);
       setImageBillingMode(result.imageBillingMode);
       setTextReasoningEffort(result.textReasoningEffort ?? "medium");
+      setOutputLimit(String(result.textMaxOutputTokens ?? TEXT_OUTPUT_TOKENS.default));
       setTextStreamingEnabled(result.textStreamingEnabled ?? true);
       setTextStreamFirstEventTimeoutSeconds(result.textStreamFirstEventTimeoutSeconds ?? TEXT_TIMEOUT_DEFAULTS.streamFirstEventSeconds);
       setTextStreamIdleTimeoutSeconds(result.textStreamIdleTimeoutSeconds ?? TEXT_TIMEOUT_DEFAULTS.streamIdleSeconds);
@@ -255,6 +257,11 @@ export function AppShell({ children, session }: { children: React.ReactNode; ses
       setGatewayError("请先重新选择兼容的模型、提供方和计费方式。");
       return;
     }
+    const textMaxOutputTokens = Number(outputLimit);
+    if (!isTextOutputLimitValid(textMaxOutputTokens)) {
+      setGatewayError(`最大输出 Tokens 需要填写 ${TEXT_OUTPUT_TOKENS.min} 到 ${TEXT_OUTPUT_TOKENS.max} 之间的整数。`);
+      return;
+    }
     const timeoutSettings = { textStreamFirstEventTimeoutSeconds, textStreamIdleTimeoutSeconds, textStreamMaxDurationSeconds, textNonStreamTimeoutSeconds };
     if (!isTextTimeoutSettingsValid(timeoutSettings)) {
       setGatewayError("请检查文本超时设置：最长运行时间必须大于首个上游响应和上游活动空闲时间，且所有数值需在提示范围内。");
@@ -279,6 +286,7 @@ export function AppShell({ children, session }: { children: React.ReactNode; ses
           imageQuickRouterEndpoint,
           imageBillingMode,
           textReasoningEffort,
+          textMaxOutputTokens,
           textStreamingEnabled,
           ...timeoutSettings,
           imageQuality: effectiveImageQuality,
@@ -298,6 +306,7 @@ export function AppShell({ children, session }: { children: React.ReactNode; ses
       setImageQuickRouterEndpoint(result.imageQuickRouterEndpoint ?? imageQuickRouterEndpoint);
       setImageBillingMode(result.imageBillingMode ?? imageBillingMode);
       setTextReasoningEffort(result.textReasoningEffort ?? textReasoningEffort);
+      setOutputLimit(String(result.textMaxOutputTokens ?? textMaxOutputTokens));
       setTextStreamingEnabled(result.textStreamingEnabled ?? textStreamingEnabled);
       setTextStreamFirstEventTimeoutSeconds(result.textStreamFirstEventTimeoutSeconds ?? textStreamFirstEventTimeoutSeconds);
       setTextStreamIdleTimeoutSeconds(result.textStreamIdleTimeoutSeconds ?? textStreamIdleTimeoutSeconds);
@@ -502,6 +511,21 @@ export function AppShell({ children, session }: { children: React.ReactNode; ses
                         </div>
                         <p className="mt-2 text-xs leading-5 text-muted-foreground">强度越高通常更适合复杂任务，但响应时间和消耗也可能增加。</p>
                       </fieldset>
+                      <div>
+                        <label className="text-[13px] font-medium text-foreground" htmlFor="text-output-limit">最大输出 Tokens</label>
+                        <input
+                          aria-describedby="text-output-limit-hint"
+                          className="mt-2 h-11 w-full rounded-lg border border-input bg-background px-3 text-sm text-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
+                          disabled={isSavingGateway}
+                          id="text-output-limit"
+                          max={TEXT_OUTPUT_TOKENS.max}
+                          min={TEXT_OUTPUT_TOKENS.min}
+                          onChange={(event) => setOutputLimit(event.target.value)}
+                          type="number"
+                          value={outputLimit}
+                        />
+                        <p className="mt-2 text-xs leading-5 text-muted-foreground" id="text-output-limit-hint">推理与正文共用，默认 {TEXT_OUTPUT_TOKENS.default}。提高上限可能增加费用，实际可用额度取决于模型。</p>
+                      </div>
                       <div>
                         <p className="text-[13px] font-medium text-foreground">流式返回</p>
                         <p className="mt-1 text-xs leading-5 text-muted-foreground">服务器持续接收模型输出，完整校验后再显示到页面。</p>

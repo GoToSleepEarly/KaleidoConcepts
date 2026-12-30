@@ -6,6 +6,7 @@ import { GET, PATCH } from "./route";
 const findUnique = vi.hoisted(() => vi.fn());
 const update = vi.hoisted(() => vi.fn());
 const timeoutSettings = {
+  textMaxOutputTokens: 24000,
   textStreamFirstEventTimeoutSeconds: 120,
   textStreamIdleTimeoutSeconds: 180,
   textStreamMaxDurationSeconds: 1_200,
@@ -22,6 +23,15 @@ vi.mock("@/lib/server/db", () => ({
 }));
 
 describe("account AI gateway route", () => {
+  test.each([1023, 128001, 16500.5, "16500", null])("rejects invalid output limit %s", async (textMaxOutputTokens) => {
+    const response = await PATCH(new Request("http://localhost/api/account/ai-gateway", {
+      method: "PATCH", headers: { cookie: authCookie() },
+      body: JSON.stringify({ aiGateway: "easy88ai", textMaxOutputTokens }),
+    }));
+    expect(response.status).toBe(400);
+    expect(update).not.toHaveBeenCalled();
+  });
+
   test("saves custom models atomically and restores compatibility checks when cleared", async () => {
     const current = { writingProvider: "gpt-6-sol", aiGateway: "quickrouter", quickRouterEndpoint: "main", imageModel: "gpt-image-2.6", imageGateway: "crazyrouter", imageQuickRouterEndpoint: "main", imageBillingMode: "per_image", imageQuality: "medium", ...timeoutSettings };
     findUnique.mockResolvedValue(current);
@@ -30,6 +40,7 @@ describe("account AI gateway route", () => {
     const response = await send({ "quickrouter-main": { text: " new-text " }, crazyrouter: { image: "new-image-c" } });
     expect(response.status).toBe(200);
     const saved = await response.json();
+    expect(saved.textMaxOutputTokens).toBe(24000);
     expect(saved.customModels).toEqual({ "quickrouter-main": { text: "new-text" }, crazyrouter: { image: "new-image-c" } });
     findUnique.mockResolvedValue({ ...current, customModels: saved.customModels });
     expect((await send()).status).toBe(200);
